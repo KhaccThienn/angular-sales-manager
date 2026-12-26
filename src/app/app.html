@@ -1,0 +1,413 @@
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Điều hướng chính">
+    <div class="brand-block">
+      <div class="brand-mark" aria-hidden="true">S</div>
+      <div><strong>StoreFlow</strong><span>Angular Edition</span></div>
+    </div>
+    <nav class="nav-stack">
+      <button
+        type="button"
+        [class.active]="activeView() === 'dashboard'"
+        (click)="navigate('dashboard')"
+      >
+        <span>01</span>Tổng quan
+      </button>
+      <button
+        type="button"
+        [class.active]="activeView() === 'products'"
+        (click)="navigate('products')"
+      >
+        <span>02</span>Sản phẩm
+      </button>
+      <button type="button" [class.active]="activeView() === 'orders'" (click)="navigate('orders')">
+        <span>03</span>Đơn hàng
+      </button>
+    </nav>
+    <button type="button" class="reset-button" (click)="resetDemoData()">
+      Khôi phục dữ liệu mẫu
+    </button>
+    <div class="sidebar-user">
+      <span>QL</span>
+      <div><strong>Quản lý cửa hàng</strong><small>admin&#64;storeflow.vn</small></div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="mobile-header">
+      <div class="brand-mark" aria-hidden="true">S</div>
+      <strong>StoreFlow</strong
+      ><select
+        aria-label="Chọn màn hình"
+        [value]="activeView()"
+        (change)="navigate($any($event.target).value)"
+      >
+        <option value="dashboard">Tổng quan</option>
+        <option value="products">Sản phẩm</option>
+        <option value="orders">Đơn hàng</option>
+      </select>
+    </header>
+
+    @if (activeView() === 'dashboard') {
+      <section class="page-section" aria-labelledby="dashboard-title">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Quản lý bán hàng</p>
+            <h1 id="dashboard-title">Tổng quan cửa hàng</h1>
+            <p>Theo dõi tồn kho và đơn hàng trên một màn hình.</p>
+          </div>
+          <button
+            class="btn btn-dark"
+            type="button"
+            (click)="navigate('products'); openCreateForm()"
+          >
+            Thêm sản phẩm
+          </button>
+        </div>
+        <div class="metric-grid">
+          <article class="metric-card featured">
+            <span>Giá trị tồn kho</span
+            ><strong>{{ inventoryValue() | currency: 'VND' : 'symbol' : '1.0-0' }}</strong
+            ><small>{{ products().length }} sản phẩm trong danh mục</small>
+          </article>
+          <article class="metric-card">
+            <span>Đơn đang xử lý</span><strong>{{ activeOrderCount() }}</strong
+            ><small>Cần tiếp tục theo dõi</small>
+          </article>
+          <article class="metric-card">
+            <span>Sắp hết hàng</span><strong>{{ lowStockCount() }}</strong
+            ><small>Tồn kho từ 1 đến 10</small>
+          </article>
+          <article class="metric-card">
+            <span>Doanh thu hoàn thành</span
+            ><strong>{{ completedRevenue() | currency: 'VND' : 'symbol' : '1.0-0' }}</strong
+            ><small>Từ dữ liệu đơn mẫu</small>
+          </article>
+        </div>
+        <div class="dashboard-grid">
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Sản phẩm cần chú ý</h2>
+                <p>Ưu tiên nhập thêm hàng có tồn kho thấp.</p>
+              </div>
+              <button class="link-button" type="button" (click)="navigate('products')">
+                Xem tất cả
+              </button>
+            </div>
+            <div class="attention-list">
+              @for (product of attentionProducts(); track product.id) {
+                <button type="button" (click)="navigate('products'); openEditForm(product)">
+                  <span class="product-avatar">{{ product.name.charAt(0) }}</span
+                  ><span
+                    ><strong>{{ product.name }}</strong
+                    ><small>{{ product.sku }} · {{ product.category }}</small></span
+                  ><b>{{ product.stock }} tồn</b>
+                </button>
+              }
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Đơn hàng gần đây</h2>
+                <p>Cập nhật mới nhất trong hệ thống.</p>
+              </div>
+              <button class="link-button" type="button" (click)="navigate('orders')">
+                Quản lý
+              </button>
+            </div>
+            <div class="order-list">
+              @for (order of orders().slice(0, 4); track order.id) {
+                <div>
+                  <span
+                    ><strong>{{ order.id }}</strong
+                    ><small>{{ order.customer }}</small></span
+                  ><span class="status-badge" [class]="statusClass(order.status)">{{
+                    order.status
+                  }}</span>
+                </div>
+              }
+            </div>
+          </article>
+        </div>
+      </section>
+    }
+
+    @if (activeView() === 'products') {
+      <section class="page-section" aria-labelledby="products-title">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Danh mục</p>
+            <h1 id="products-title">Quản lý sản phẩm</h1>
+            <p>Thêm, chỉnh sửa và kiểm soát tồn kho.</p>
+          </div>
+          <button class="btn btn-dark" type="button" (click)="openCreateForm()">
+            Thêm sản phẩm
+          </button>
+        </div>
+        <div class="toolbar panel">
+          <label class="search-field"
+            ><span>Tìm kiếm</span
+            ><input
+              class="form-control"
+              type="search"
+              placeholder="Tên hoặc mã SKU"
+              [value]="searchTerm()"
+              (input)="updateSearch($event)" /></label
+          ><label
+            ><span>Danh mục</span
+            ><select
+              class="form-select"
+              [value]="categoryFilter()"
+              (change)="updateCategory($event)"
+            >
+              @for (category of categories(); track category) {
+                <option [value]="category">{{ category }}</option>
+              }
+            </select></label
+          >
+          <div class="result-count">
+            <strong>{{ filteredProducts().length }}</strong
+            ><span>kết quả</span>
+          </div>
+        </div>
+        <div class="table-panel panel">
+          @if (filteredProducts().length) {
+            <div class="table-responsive">
+              <table class="table align-middle">
+                <thead>
+                  <tr>
+                    <th>Sản phẩm</th>
+                    <th>Danh mục</th>
+                    <th class="text-end">Giá bán</th>
+                    <th class="text-end">Tồn kho</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (product of filteredProducts(); track product.id) {
+                    <tr>
+                      <td>
+                        <div class="product-cell">
+                          <span class="product-avatar">{{ product.name.charAt(0) }}</span
+                          ><span
+                            ><strong>{{ product.name }}</strong
+                            ><small>{{ product.sku }}</small></span
+                          >
+                        </div>
+                      </td>
+                      <td>{{ product.category }}</td>
+                      <td class="text-end fw-semibold">
+                        {{ product.price | currency: 'VND' : 'symbol' : '1.0-0' }}
+                      </td>
+                      <td class="text-end">
+                        <strong>{{ product.stock }}</strong>
+                      </td>
+                      <td>
+                        <span class="status-badge" [class]="statusClass(product.status)">{{
+                          product.status
+                        }}</span>
+                      </td>
+                      <td class="text-end">
+                        <button type="button" class="table-action" (click)="openEditForm(product)">
+                          Sửa</button
+                        ><button
+                          type="button"
+                          class="table-action danger"
+                          (click)="deleteProduct(product)"
+                        >
+                          Xóa
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty-state">
+              <strong>Không tìm thấy sản phẩm</strong>
+              <p>Thử đổi từ khóa hoặc bộ lọc danh mục.</p>
+              <button
+                type="button"
+                class="btn btn-outline-dark"
+                (click)="searchTerm.set(''); categoryFilter.set('Tất cả')"
+              >
+                Xóa bộ lọc
+              </button>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    @if (activeView() === 'orders') {
+      <section class="page-section" aria-labelledby="orders-title">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Vận hành</p>
+            <h1 id="orders-title">Quản lý đơn hàng</h1>
+            <p>Cập nhật trạng thái xử lý và giao hàng.</p>
+          </div>
+        </div>
+        <div class="table-panel panel">
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead>
+                <tr>
+                  <th>Mã đơn</th>
+                  <th>Khách hàng</th>
+                  <th>Ngày tạo</th>
+                  <th class="text-end">Sản phẩm</th>
+                  <th class="text-end">Tổng tiền</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (order of orders(); track order.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ order.id }}</strong>
+                    </td>
+                    <td>{{ order.customer }}</td>
+                    <td>{{ order.createdAt | date: 'dd/MM/yyyy, HH:mm' }}</td>
+                    <td class="text-end">{{ order.itemCount }}</td>
+                    <td class="text-end fw-semibold">
+                      {{ order.total | currency: 'VND' : 'symbol' : '1.0-0' }}
+                    </td>
+                    <td>
+                      <select
+                        class="form-select status-select"
+                        [class]="statusClass(order.status)"
+                        [value]="order.status"
+                        (change)="changeOrderStatus(order.id, $event)"
+                        [attr.aria-label]="'Trạng thái đơn ' + order.id"
+                      >
+                        @for (status of orderStatuses; track status) {
+                          <option [value]="status">{{ status }}</option>
+                        }
+                      </select>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    }
+  </main>
+</div>
+
+@if (formOpen()) {
+  <div class="dialog-backdrop" (click)="closeForm()">
+    <section
+      class="product-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="form-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="dialog-heading">
+        <div>
+          <p>{{ editingId() === null ? 'Tạo mới' : 'Cập nhật' }}</p>
+          <h2 id="form-title">{{ editingId() === null ? 'Thêm sản phẩm' : 'Sửa sản phẩm' }}</h2>
+        </div>
+        <button type="button" aria-label="Đóng" (click)="closeForm()">×</button>
+      </div>
+      <form [formGroup]="productForm" (ngSubmit)="saveProduct()" novalidate>
+        <div class="form-grid">
+          <label class="full"
+            ><span>Tên sản phẩm</span
+            ><input
+              class="form-control"
+              formControlName="name"
+              placeholder="Ví dụ: Loa Bluetooth Mini"
+            /><small class="field-error">
+              @if (productForm.controls.name.touched && productForm.controls.name.invalid) {
+                Nhập từ 3 đến 100 ký tự.
+              }
+            </small></label
+          >
+          <label
+            ><span>Mã SKU</span
+            ><input
+              class="form-control text-uppercase"
+              formControlName="sku"
+              placeholder="SP-1001"
+            /><small class="field-error">
+              @if (productForm.controls.sku.touched && productForm.controls.sku.invalid) {
+                Chỉ dùng chữ in hoa, số và dấu gạch nối.
+              }
+            </small></label
+          >
+          <label
+            ><span>Danh mục</span
+            ><input class="form-control" formControlName="category" placeholder="Phụ kiện" /><small
+              class="field-error"
+            >
+              @if (productForm.controls.category.touched && productForm.controls.category.invalid) {
+                Danh mục là bắt buộc.
+              }
+            </small></label
+          >
+          <label
+            ><span>Giá bán (VNĐ)</span
+            ><input
+              class="form-control"
+              type="number"
+              min="1000"
+              step="1000"
+              formControlName="price"
+            /><small class="field-error">
+              @if (productForm.controls.price.touched && productForm.controls.price.invalid) {
+                Giá tối thiểu 1.000 VNĐ.
+              }
+            </small></label
+          >
+          <label
+            ><span>Tồn kho</span
+            ><input class="form-control" type="number" min="0" formControlName="stock" /><small
+              class="field-error"
+            >
+              @if (productForm.controls.stock.touched && productForm.controls.stock.invalid) {
+                Tồn kho không được âm.
+              }
+            </small></label
+          >
+          <label class="full"
+            ><span>Trạng thái</span
+            ><select class="form-select" formControlName="status">
+              @for (status of productStatuses; track status) {
+                <option [value]="status">{{ status }}</option>
+              }
+            </select></label
+          >
+          <label class="full"
+            ><span>Mô tả</span
+            ><textarea
+              class="form-control"
+              rows="3"
+              formControlName="description"
+              placeholder="Thông tin ngắn về sản phẩm"
+            ></textarea
+            ><small class="field-error">
+              @if (
+                productForm.controls.description.touched && productForm.controls.description.invalid
+              ) {
+                Tối đa 240 ký tự.
+              }
+            </small></label
+          >
+        </div>
+        <div class="dialog-actions">
+          <button class="btn btn-outline-dark" type="button" (click)="closeForm()">Hủy</button
+          ><button class="btn btn-dark" type="submit">
+            {{ editingId() === null ? 'Thêm sản phẩm' : 'Lưu thay đổi' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+}
