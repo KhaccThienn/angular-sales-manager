@@ -22,4 +22,22 @@ export interface SalesOrder {
   itemCount: number;
   total: number;
   status: OrderStatus;
+  phone?: string;
+  lines?: OrderLine[];
+}
+
+export interface Category {
+  name: string;
+  description: string;
+}
+
+export interface CartEntry {
+  productId: number;
+  quantity: number;
+}
+
+export interface OrderLine extends CartEntry {
+  name: string;
+  sku: string;
+  price: number;
 }

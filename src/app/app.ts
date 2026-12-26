@@ -1,10 +1,10 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, inject, Injector, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { InventoryService } from './inventory.service';
-import { OrderStatus, Product, ProductInput, ProductStatus } from './models';
+import { Category, OrderStatus, Product, ProductInput, ProductStatus } from './models';
 
-type AppView = 'dashboard' | 'products' | 'orders';
+type AppView = 'dashboard' | 'categories' | 'products' | 'cart' | 'orders';
 
 @Component({
   selector: 'app-root',
@@ -15,13 +15,23 @@ type AppView = 'dashboard' | 'products' | 'orders';
 export class App {
   private readonly inventory = inject(InventoryService);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly injector = inject(Injector);
+  private trigger: HTMLElement | null = null;
 
   protected readonly activeView = signal<AppView>('dashboard');
   protected readonly searchTerm = signal('');
-  protected readonly categoryFilter = signal('Tất cả');
+  protected readonly categoryFilter = signal('');
+  protected readonly stockFilter = signal('all');
+  protected readonly sortFilter = signal('recent');
+  protected readonly selectedProductId = signal<number | null>(null);
+  protected readonly editingCategory = signal<string | null>(null);
+  protected readonly feedback = signal<{ text: string; error: boolean } | null>(null);
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<number | null>(null);
   protected readonly products = this.inventory.products;
+  protected readonly selectedProduct = computed(() =>
+    this.products().find((product) => product.id === this.selectedProductId()),
+  );
   protected readonly orders = this.inventory.orders;
   protected readonly orderStatuses: OrderStatus[] = [
     'Mới',
@@ -32,10 +42,18 @@ export class App {
   ];
   protected readonly productStatuses: ProductStatus[] = ['Đang bán', 'Sắp hết', 'Ngừng bán'];
 
-  protected readonly categories = computed(() => [
-    'Tất cả',
-    ...new Set(this.products().map((product) => product.category)),
-  ]);
+  protected readonly categories = this.inventory.categories;
+  protected readonly cartLines = this.inventory.cartLines;
+  protected readonly cartCount = this.inventory.cartCount;
+  protected readonly cartTotal = this.inventory.cartTotal;
+  protected readonly categoryForm = this.formBuilder.nonNullable.group({
+    name: ['', [Validators.required, Validators.maxLength(50)]],
+    description: ['', Validators.maxLength(240)],
+  });
+  protected readonly checkoutForm = this.formBuilder.nonNullable.group({
+    customer: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
+    phone: ['', [Validators.required, Validators.pattern(/^\+?[0-9]{8,15}$/)]],
+  });
   protected readonly attentionProducts = computed(() =>
     this.products()
       .slice()
@@ -45,11 +63,27 @@ export class App {
   protected readonly filteredProducts = computed(() => {
     const search = this.searchTerm().trim().toLocaleLowerCase('vi');
     const category = this.categoryFilter();
-    return this.products().filter((product) => {
+    const availability = this.stockFilter();
+    const products = this.products().filter((product) => {
       const matchesSearch =
         !search || `${product.name} ${product.sku}`.toLocaleLowerCase('vi').includes(search);
-      return matchesSearch && (category === 'Tất cả' || product.category === category);
+      const canBuy = this.canBuy(product);
+      const matchesStock =
+        availability === 'all' ||
+        (availability === 'in' && canBuy) ||
+        (availability === 'out' && !canBuy);
+      return matchesSearch && matchesStock && (!category || product.category === category);
     });
+    switch (this.sortFilter()) {
+      case 'price-asc':
+        return products.sort((left, right) => left.price - right.price);
+      case 'price-desc':
+        return products.sort((left, right) => right.price - left.price);
+      case 'name':
+        return products.sort((left, right) => left.name.localeCompare(right.name, 'vi'));
+      default:
+        return products;
+    }
   });
   protected readonly inventoryValue = computed(() =>
     this.products().reduce((total, item) => total + item.price * item.stock, 0),
@@ -78,6 +112,93 @@ export class App {
 
   protected navigate(view: AppView): void {
     this.activeView.set(view);
+    this.feedback.set(null);
+    this.selectedProductId.set(null);
+  }
+
+  protected filterCategory(name: string): void {
+    this.searchTerm.set('');
+    this.stockFilter.set('all');
+    this.categoryFilter.set(name);
+    this.navigate('products');
+  }
+
+  protected productCount(category: string): number {
+    return this.products().filter((item) => item.category === category).length;
+  }
+
+  protected editCategory(category?: Category): void {
+    this.editingCategory.set(category?.name ?? null);
+    this.categoryForm.reset({
+      name: category?.name ?? '',
+      description: category?.description ?? '',
+    });
+    this.feedback.set(null);
+    if (category) {
+      afterNextRender(() => document.getElementById('category-name')?.focus(), {
+        injector: this.injector,
+      });
+    }
+  }
+
+  protected saveCategory(): void {
+    const { name, description } = this.categoryForm.getRawValue();
+    const previous = this.editingCategory();
+    const error = this.inventory.saveCategory(name, description, previous ?? undefined);
+    if (!error) {
+      if (previous && this.categoryFilter() === previous) this.categoryFilter.set(name.trim());
+      this.editCategory();
+    }
+    this.announce(error, previous ? 'Đã cập nhật danh mục.' : 'Đã thêm danh mục.');
+  }
+
+  protected removeCategory(name: string): void {
+    if (!globalThis.confirm(`Xóa danh mục “${name}”?`)) return;
+    const error = this.inventory.deleteCategory(name);
+    if (!error) {
+      if (this.categoryFilter() === name) this.categoryFilter.set('');
+      if (this.editingCategory() === name) this.editCategory();
+    }
+    this.announce(error, 'Đã xóa danh mục.');
+  }
+
+  protected canBuy(product: Product): boolean {
+    return product.stock > 0 && product.status !== 'Ngừng bán';
+  }
+
+  protected addToCart(product: Product): void {
+    this.announce(this.inventory.addToCart(product.id), `Đã thêm ${product.name} vào giỏ.`);
+  }
+
+  protected updateQuantity(id: number, quantity: number): void {
+    this.announce(
+      this.inventory.setCartQuantity(id, quantity),
+      quantity ? 'Đã cập nhật số lượng.' : 'Đã bỏ sản phẩm khỏi giỏ.',
+    );
+  }
+
+  protected updateQuantityInput(id: number, previous: number, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const error =
+      input.valueAsNumber === 0
+        ? 'Nhập số lượng từ 1 hoặc dùng nút Bỏ.'
+        : this.inventory.setCartQuantity(id, input.valueAsNumber);
+    if (error) input.value = String(previous);
+    this.announce(error, 'Đã cập nhật số lượng.');
+  }
+
+  protected checkout(): void {
+    const { customer, phone } = this.checkoutForm.getRawValue();
+    const { order, error } = this.inventory.checkout(customer, phone);
+    if (order) {
+      this.checkoutForm.reset();
+      this.navigate('orders');
+    }
+    this.announce(error ?? null, order ? `Đã tạo đơn ${order.id}.` : '');
+  }
+
+  private announce(error: string | null, success: string): void {
+    this.feedback.set({ text: error ?? success, error: !!error });
   }
   protected updateSearch(event: Event): void {
     this.searchTerm.set((event.target as HTMLInputElement).value);
@@ -87,20 +208,22 @@ export class App {
   }
 
   protected openCreateForm(): void {
+    this.feedback.set(null);
     this.editingId.set(null);
     this.productForm.reset({
       name: '',
       sku: '',
-      category: '',
+      category: this.categoryFilter(),
       price: 0,
       stock: 0,
       status: 'Đang bán',
       description: '',
     });
-    this.formOpen.set(true);
+    this.openForm();
   }
 
   protected openEditForm(product: Product): void {
+    this.feedback.set(null);
     this.editingId.set(product.id);
     this.productForm.reset({
       name: product.name,
@@ -111,20 +234,45 @@ export class App {
       status: product.status,
       description: product.description,
     });
+    this.openForm();
+  }
+
+  private openForm(): void {
+    this.trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.formOpen.set(true);
+    afterNextRender(() => document.getElementById('product-name')?.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected closeForm(): void {
     this.formOpen.set(false);
+    afterNextRender(
+      () => {
+        if (this.trigger?.isConnected) this.trigger.focus();
+        else document.getElementById('products-title')?.focus();
+        this.trigger = null;
+      },
+      { injector: this.injector },
+    );
   }
 
   protected saveProduct(): void {
     this.productForm.markAllAsTouched();
     if (this.productForm.invalid) return;
     const value = this.productForm.getRawValue() as ProductInput;
+    if (!value.category.trim() || value.name.trim().length < 3 || !Number.isInteger(value.stock)) {
+      this.announce('Kiểm tra tên, danh mục và số lượng tồn kho.', '');
+      return;
+    }
     const editingId = this.editingId();
-    if (editingId === null) this.inventory.addProduct(value);
-    else this.inventory.updateProduct(editingId, value);
+    if (this.products().some((item) => item.id !== editingId && item.sku === value.sku)) {
+      this.announce('Mã SKU đã được sử dụng.', '');
+      return;
+    }
+    if (editingId === null) this.inventory.addProduct({ ...value, name: value.name.trim() });
+    else this.inventory.updateProduct(editingId, { ...value, name: value.name.trim() });
+    this.announce(null, editingId === null ? 'Đã thêm sản phẩm.' : 'Đã cập nhật sản phẩm.');
     this.closeForm();
   }
 
@@ -134,10 +282,15 @@ export class App {
   }
 
   protected changeOrderStatus(orderId: string, event: Event): void {
-    this.inventory.updateOrderStatus(
-      orderId,
-      (event.target as HTMLSelectElement).value as OrderStatus,
-    );
+    const control = event.target as HTMLSelectElement;
+    const status = control.value as OrderStatus;
+    if (status === 'Đã hủy' && !globalThis.confirm('Hủy đơn hàng này?')) {
+      control.value = this.orders().find((order) => order.id === orderId)?.status ?? '';
+      return;
+    }
+    const error = this.inventory.updateOrderStatus(orderId, status);
+    if (error) control.value = this.orders().find((order) => order.id === orderId)?.status ?? '';
+    this.announce(error, 'Đã cập nhật trạng thái đơn.');
   }
 
   protected resetDemoData(): void {
