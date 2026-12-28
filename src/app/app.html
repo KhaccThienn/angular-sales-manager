@@ -59,6 +59,11 @@
       </select>
     </header>
     @if (!formOpen()) {
+      @if (loading()) {
+        <div class="flow-message" role="status">Đang tải dữ liệu từ backend Node.js...</div>
+      } @else if (connectionError(); as error) {
+        <div class="flow-message flow-error" role="alert">{{ error }}</div>
+      }
       @if (feedback(); as message) {
         <div class="flow-message" [class.flow-error]="message.error" role="status">
           {{ message.text }}

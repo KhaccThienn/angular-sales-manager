@@ -8,6 +8,8 @@
 
 # Node
 /node_modules
+/server/data/store.json
+/server/database/*.sqlite*
 npm-debug.log
 yarn-error.log
 

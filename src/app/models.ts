@@ -41,3 +41,10 @@ export interface OrderLine extends CartEntry {
   sku: string;
   price: number;
 }
+
+export interface StoreState {
+  products: Product[];
+  orders: SalesOrder[];
+  categories: Category[];
+  cart: CartEntry[];
+}

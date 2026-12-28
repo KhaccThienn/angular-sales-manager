@@ -29,6 +29,8 @@ export class App {
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<number | null>(null);
   protected readonly products = this.inventory.products;
+  protected readonly loading = this.inventory.loading;
+  protected readonly connectionError = this.inventory.connectionError;
   protected readonly selectedProduct = computed(() =>
     this.products().find((product) => product.id === this.selectedProductId()),
   );
@@ -141,10 +143,10 @@ export class App {
     }
   }
 
-  protected saveCategory(): void {
+  protected async saveCategory(): Promise<void> {
     const { name, description } = this.categoryForm.getRawValue();
     const previous = this.editingCategory();
-    const error = this.inventory.saveCategory(name, description, previous ?? undefined);
+    const error = await this.inventory.saveCategory(name, description, previous ?? undefined);
     if (!error) {
       if (previous && this.categoryFilter() === previous) this.categoryFilter.set(name.trim());
       this.editCategory();
@@ -152,9 +154,9 @@ export class App {
     this.announce(error, previous ? 'Đã cập nhật danh mục.' : 'Đã thêm danh mục.');
   }
 
-  protected removeCategory(name: string): void {
+  protected async removeCategory(name: string): Promise<void> {
     if (!globalThis.confirm(`Xóa danh mục “${name}”?`)) return;
-    const error = this.inventory.deleteCategory(name);
+    const error = await this.inventory.deleteCategory(name);
     if (!error) {
       if (this.categoryFilter() === name) this.categoryFilter.set('');
       if (this.editingCategory() === name) this.editCategory();
@@ -166,30 +168,30 @@ export class App {
     return product.stock > 0 && product.status !== 'Ngừng bán';
   }
 
-  protected addToCart(product: Product): void {
-    this.announce(this.inventory.addToCart(product.id), `Đã thêm ${product.name} vào giỏ.`);
+  protected async addToCart(product: Product): Promise<void> {
+    this.announce(await this.inventory.addToCart(product.id), `Đã thêm ${product.name} vào giỏ.`);
   }
 
-  protected updateQuantity(id: number, quantity: number): void {
+  protected async updateQuantity(id: number, quantity: number): Promise<void> {
     this.announce(
-      this.inventory.setCartQuantity(id, quantity),
+      await this.inventory.setCartQuantity(id, quantity),
       quantity ? 'Đã cập nhật số lượng.' : 'Đã bỏ sản phẩm khỏi giỏ.',
     );
   }
 
-  protected updateQuantityInput(id: number, previous: number, event: Event): void {
+  protected async updateQuantityInput(id: number, previous: number, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const error =
       input.valueAsNumber === 0
         ? 'Nhập số lượng từ 1 hoặc dùng nút Bỏ.'
-        : this.inventory.setCartQuantity(id, input.valueAsNumber);
+        : await this.inventory.setCartQuantity(id, input.valueAsNumber);
     if (error) input.value = String(previous);
     this.announce(error, 'Đã cập nhật số lượng.');
   }
 
-  protected checkout(): void {
+  protected async checkout(): Promise<void> {
     const { customer, phone } = this.checkoutForm.getRawValue();
-    const { order, error } = this.inventory.checkout(customer, phone);
+    const { order, error } = await this.inventory.checkout(customer, phone);
     if (order) {
       this.checkoutForm.reset();
       this.navigate('orders');
@@ -257,7 +259,7 @@ export class App {
     );
   }
 
-  protected saveProduct(): void {
+  protected async saveProduct(): Promise<void> {
     this.productForm.markAllAsTouched();
     if (this.productForm.invalid) return;
     const value = this.productForm.getRawValue() as ProductInput;
@@ -270,31 +272,39 @@ export class App {
       this.announce('Mã SKU đã được sử dụng.', '');
       return;
     }
-    if (editingId === null) this.inventory.addProduct({ ...value, name: value.name.trim() });
-    else this.inventory.updateProduct(editingId, { ...value, name: value.name.trim() });
-    this.announce(null, editingId === null ? 'Đã thêm sản phẩm.' : 'Đã cập nhật sản phẩm.');
+    const input = { ...value, name: value.name.trim() };
+    const error =
+      editingId === null
+        ? await this.inventory.addProduct(input)
+        : await this.inventory.updateProduct(editingId, input);
+    this.announce(error, editingId === null ? 'Đã thêm sản phẩm.' : 'Đã cập nhật sản phẩm.');
+    if (error) return;
     this.closeForm();
   }
 
-  protected deleteProduct(product: Product): void {
-    if (globalThis.confirm(`Xóa sản phẩm “${product.name}”?`))
-      this.inventory.deleteProduct(product.id);
+  protected async deleteProduct(product: Product): Promise<void> {
+    if (globalThis.confirm(`Xóa sản phẩm “${product.name}”?`)) {
+      const error = await this.inventory.deleteProduct(product.id);
+      this.announce(error, 'Đã xóa sản phẩm.');
+    }
   }
 
-  protected changeOrderStatus(orderId: string, event: Event): void {
+  protected async changeOrderStatus(orderId: string, event: Event): Promise<void> {
     const control = event.target as HTMLSelectElement;
     const status = control.value as OrderStatus;
     if (status === 'Đã hủy' && !globalThis.confirm('Hủy đơn hàng này?')) {
       control.value = this.orders().find((order) => order.id === orderId)?.status ?? '';
       return;
     }
-    const error = this.inventory.updateOrderStatus(orderId, status);
+    const error = await this.inventory.updateOrderStatus(orderId, status);
     if (error) control.value = this.orders().find((order) => order.id === orderId)?.status ?? '';
     this.announce(error, 'Đã cập nhật trạng thái đơn.');
   }
 
-  protected resetDemoData(): void {
-    if (globalThis.confirm('Khôi phục toàn bộ dữ liệu mẫu?')) this.inventory.resetDemoData();
+  protected async resetDemoData(): Promise<void> {
+    if (globalThis.confirm('Khôi phục toàn bộ dữ liệu mẫu?')) {
+      this.announce(await this.inventory.resetDemoData(), 'Đã khôi phục dữ liệu mẫu.');
+    }
   }
 
   protected statusClass(status: ProductStatus | OrderStatus): string {

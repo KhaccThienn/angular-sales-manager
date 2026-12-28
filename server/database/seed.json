@@ -1,0 +1,102 @@
+{
+  "products": [
+    {
+      "id": 1,
+      "name": "Tai nghe Bluetooth AirBeat",
+      "sku": "TB-1001",
+      "category": "Âm thanh",
+      "price": 890000,
+      "stock": 24,
+      "status": "Đang bán",
+      "description": "Chống ồn chủ động, pin 30 giờ."
+    },
+    {
+      "id": 2,
+      "name": "Bàn phím cơ KeyPro 75",
+      "sku": "PK-2075",
+      "category": "Phụ kiện",
+      "price": 1490000,
+      "stock": 8,
+      "status": "Sắp hết",
+      "description": "Layout 75%, switch linear, kết nối ba chế độ."
+    },
+    {
+      "id": 3,
+      "name": "Đèn bàn Lumi Flex",
+      "sku": "GD-3012",
+      "category": "Gia dụng",
+      "price": 540000,
+      "stock": 36,
+      "status": "Đang bán",
+      "description": "Ba mức sáng, sạc không dây tích hợp."
+    },
+    {
+      "id": 4,
+      "name": "Bình giữ nhiệt Daily 750",
+      "sku": "GD-4018",
+      "category": "Gia dụng",
+      "price": 320000,
+      "stock": 0,
+      "status": "Ngừng bán",
+      "description": "Thép không gỉ, dung tích 750 ml."
+    },
+    {
+      "id": 5,
+      "name": "Chuột không dây Swift",
+      "sku": "PK-5022",
+      "category": "Phụ kiện",
+      "price": 460000,
+      "stock": 17,
+      "status": "Đang bán",
+      "description": "Cảm biến 12.000 DPI, trọng lượng 68 g."
+    }
+  ],
+  "orders": [
+    {
+      "id": "DH-1048",
+      "customer": "Nguyễn Minh Anh",
+      "createdAt": "2026-12-26T08:30:00",
+      "itemCount": 2,
+      "total": 2380000,
+      "status": "Mới"
+    },
+    {
+      "id": "DH-1047",
+      "customer": "Trần Quốc Bảo",
+      "createdAt": "2026-12-25T15:10:00",
+      "itemCount": 1,
+      "total": 890000,
+      "status": "Đang xử lý"
+    },
+    {
+      "id": "DH-1046",
+      "customer": "Lê Hoài Phương",
+      "createdAt": "2026-12-25T10:45:00",
+      "itemCount": 3,
+      "total": 1870000,
+      "status": "Đang giao"
+    },
+    {
+      "id": "DH-1045",
+      "customer": "Phạm Gia Hân",
+      "createdAt": "2026-12-24T16:20:00",
+      "itemCount": 2,
+      "total": 1000000,
+      "status": "Hoàn thành"
+    },
+    {
+      "id": "DH-1044",
+      "customer": "Đỗ Thành Nam",
+      "createdAt": "2026-12-24T09:15:00",
+      "itemCount": 1,
+      "total": 1490000,
+      "status": "Đã hủy"
+    }
+  ],
+  "categories": [
+    { "name": "Âm thanh", "description": "" },
+    { "name": "Phụ kiện", "description": "" },
+    { "name": "Gia dụng", "description": "" }
+  ],
+  "cart": []
+}
